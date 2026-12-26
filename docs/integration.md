@@ -8,9 +8,11 @@ each `description` and `tip` entry listed in `src/languages.json`. Use
 `products/kiri.json` as an example. A new profile defaults to the lavender
 palette until you set a palette and mark in `src/presentation.mjs`.
 
-Keep the default maintenance alias for Tauri CLI 2.11. For templates that
-already declare `LangString choowHowToInstall 0 ""` (including 2.12.6), set
-`"legacyMaintenanceAlias": false` in the profile to emit the corrected key only.
+If the Tauri template reserves the legacy maintenance string with
+`LangString choowHowToInstall 0 ""` (as in CLI 2.12.6), set
+`"tauriDeclaresLegacyFallback": true` in the product profile. The preview
+then reproduces the reservation. Only the intentional replacement of that
+empty string is exempt from duplicate warnings. CLI 2.11 needs no flag.
 
 The filename, ID, and directory must match a lowercase slug. The display name
 can contain Unicode, up to 24 characters, excluding NSIS control characters.

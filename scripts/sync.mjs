@@ -93,8 +93,7 @@ export function planSync(id, projectPath) {
   const config = patchConfig(windows);
   const files = new Map([
     [join(folder, 'build.mjs'), Buffer.from(loader)],
-    [join(folder, 'theme.node.mjs'), Buffer.from(readFileSync(join(root, 'src/consumer-test.mjs'), 'utf8')
-      .replace("Number('@MESSAGE_COUNT@')", bundle.product.legacyMaintenanceAlias === false ? '28' : '29'))],
+    [join(folder, 'theme.node.mjs'), readFileSync(join(root, 'src/consumer-test.mjs'))],
     [join(folder, 'theme.bundle.br'), bundle.compressed],
     [join(folder, 'theme.lock.json'), Buffer.from(JSON.stringify(bundle.lock, null, 2) + '\n')],
     [join(folder, '.gitignore'), Buffer.from('/generated/\n/artwork/\n/.cache/\n*.exe\n*.tmp\n')],

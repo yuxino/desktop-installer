@@ -3,7 +3,7 @@
   "name": "Mimi",
   "repository": "https://github.com/yuxino/mimi",
   "directory": "mimi",
-  "legacyMaintenanceAlias": false,
+  "tauriDeclaresLegacyFallback": true,
   "description": {
     "en": "Live translated subtitles for the audio playing on your computer.",
     "zh-Hans": "把电脑里播放的声音，实时转成双语字幕。",

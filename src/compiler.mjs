@@ -103,8 +103,9 @@ export function themeText(product) {
 
 function previewFixture(product) {
   const fixture = readFileSync(join(root, 'src/preview.nsi'), 'utf8');
+  const fallback = product.tauriDeclaresLegacyFallback ? '\nLangString choowHowToInstall 0 ""' : '';
   return bom(fixture.replaceAll('@APP@', product.name)
-    .replace('@LANGUAGES@', () => languageNames.map(n=>`!insertmacro MUI_LANGUAGE "${n}"`).join('\n'))
+    .replace('@LANGUAGES@', () => languageNames.map(n=>`!insertmacro MUI_LANGUAGE "${n}"${fallback}`).join('\n'))
     .replace('@INCLUDES@', () => languageNames.map(n=>`!include /CHARSET=UTF8 "\${PREVIEW_LANGUAGE_DIR}\\${n}.nsh"`).join('\n'))
     .replace('@SELECT@', () => Object.values(languages).map(([,code]) =>
       `  StrCmp $1 "${code}" 0 +2\n  StrCpy $LANGUAGE ${code}`).join('\n')));
@@ -121,14 +122,19 @@ export function compileProduct(id) {
     const source = readFileSync(join(root, 'locales', `${name}.nsh`), 'utf8');
     // Tauri prepends its own BOM when copying customLanguageFiles. A source
     // BOM would survive as an invalid command after NSIS consumes the first.
-    // Tauri CLI 2.11 reads a misspelled key. CLI 2.12.6 already declares
-    // that fallback, so modern profiles opt out to avoid duplicate strings.
+    // Tauri CLI 2.11 uses the old misspelling. Derive its alias so the
+    // same payload also covers the corrected 2.12 maintenance page.
     const text = source.replace(/^\ufeff+/, '').replaceAll('@APP@', product.name);
     const choose = text.match(/^LangString chooseHowToInstall .+$/m)?.[0];
     if (!choose) throw new Error(`Missing maintenance translation in ${name}`);
-    const alias = product.legacyMaintenanceAlias === false ? '' :
-      choose.replace('chooseHowToInstall', 'choowHowToInstall') + '\n';
-    files[`${name}.nsh`] = Buffer.from(text.trimEnd() + '\n' + alias);
+    // CLI 2.12.6 reserves the legacy key with an empty value. NSIS 3.11
+    // reports 6040 if left empty and 6030 if populated. Scope the expected
+    // override to this one alias. Every other duplicate is still diagnosed.
+    const alias = choose.replace('chooseHowToInstall', 'choowHowToInstall');
+    const legacy = product.tauriDeclaresLegacyFallback
+      ? ['!pragma warning push', '!pragma warning disable 6030', alias, '!pragma warning pop']
+      : [alias];
+    files[`${name}.nsh`] = Buffer.from([text.trimEnd(), ...legacy, ''].join('\n'));
   }
   files['preview.nsi'] = previewFixture(product);
   const pack = { format: 'yuxino-installer-v2', version, product: id, files: {} };

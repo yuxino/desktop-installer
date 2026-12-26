@@ -34,7 +34,7 @@ test('all products build deterministically with native full-color 4x artwork and
       // These live Tauri variables must survive translation, not become literal text.
       for (const placeholder of ['${PRODUCTNAME}', '${VERSION}', '$R4', '$0', '$1']) assert.ok(text.includes(placeholder), `${id} ${name}: ${placeholder}`);
     }
-    assert.equal(identifiers[0].length, bundle.product.legacyMaintenanceAlias === false ? 28 : 29);
+    assert.equal(identifiers[0].length, 29);
     for (const identifierSet of identifiers.slice(1)) assert.deepEqual(identifiers[0], identifierSet);
     const theme = files['theme.nsh'].toString();
     assert.equal(theme.charCodeAt(0), 0xfeff, 'directly included theme keeps its UTF-8 BOM');
@@ -289,6 +289,8 @@ test('one multilingual output preserves WiX, updater, targets and language fallb
   for (const id of productIds) {
     const {files} = compileProduct(id);
     const fixture = files['preview.nsi'].toString();
+    const reserved = readProduct(id).tauriDeclaresLegacyFallback === true;
+    assert.equal((fixture.match(/^LangString choowHowToInstall 0 ""$/gm) || []).length, reserved ? 19 : 0);
     assert.equal((fixture.match(/^!insertmacro MUI_LANGUAGE /gm)||[]).length, 19);
     assert.equal((fixture.match(/^!include \/CHARSET=UTF8 /gm)||[]).length, 19);
     assert.doesNotMatch(fixture, /@\w+@|!ifdef PREVIEW_LANGUAGE\b/);
@@ -297,8 +299,10 @@ test('one multilingual output preserves WiX, updater, targets and language fallb
       assert.ok(fixture.includes(`StrCpy $LANGUAGE ${code}\n`));
       const text=files[name+'.nsh'].toString();
       const current=text.match(/^LangString chooseHowToInstall (.+)$/m)?.[1];
-      assert.ok(current);
-      assert.equal(text.includes('LangString choowHowToInstall '+current), readProduct(id).legacyMaintenanceAlias !== false);
+      assert.ok(current && text.includes('LangString choowHowToInstall '+current));
+      const pragmas = text.split('\n').filter(line => line.startsWith('!pragma'));
+      assert.deepEqual(pragmas, reserved ? ['!pragma warning push', '!pragma warning disable 6030', '!pragma warning pop'] : []);
+      if (reserved) assert.ok(text.endsWith(`!pragma warning push\n!pragma warning disable 6030\nLangString choowHowToInstall ${current}\n!pragma warning pop\n`));
       assert.match(text,/^LangString noPermissionToCloseApp /m);
       assert.doesNotMatch(text,/\{\{product_name\}\}/);
     }

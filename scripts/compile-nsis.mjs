@@ -37,7 +37,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       rmSync(join(directory, `preview-${locale}.exe`), { force: true });
     }
     const output = join(directory, 'preview.exe');
-    const result = spawnSync(compiler, [`${prefix}V2`, `${prefix}DPREVIEW_METRICS`,
+    const result = spawnSync(compiler, [`${prefix}V2`, `${prefix}WX`, `${prefix}DPREVIEW_METRICS`,
       `${prefix}DPREVIEW_ICON=${join(directory, 'preview.ico')}`,
       `${prefix}DPREVIEW_LANGUAGE_DIR=${languageDirectory}`, `${prefix}DPREVIEW_OUTPUT=${output}`, 'preview.nsi'], {
       cwd: directory, encoding: 'utf8', maxBuffer: 4 * 1024 * 1024,
