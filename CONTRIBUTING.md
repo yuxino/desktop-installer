@@ -27,6 +27,12 @@ all NSIS runtime variables. Keep Finish copy short enough for the Run checkbox
 and optional link. Check all supported languages at 100%, 150%, and 200% on Windows.
 Record which checks were actually performed. A browser preview is not native QA.
 
-For shared releases, bump `package.json`, update `CHANGELOG.md`, rebuild and sync
-consumers deliberately. Tag a reviewed commit; do not silently overwrite a
-published version. Application versioning/releases remain separate.
+For shared releases, bump the package version, update the changelog, and add
+English and Chinese notes in `docs/releases/vX.Y.Z.md`. Review the pull request
+and its Windows evidence. Squash merge with the title `release: desktop-installer vX.Y.Z (#N)`
+to request publication. Ordinary commits, tags, and pull request checks only verify artifacts.
+
+The release job requires newly added notes in the merge and a newer version.
+It runs after Windows checks, creates a fresh tag on the reviewed commit and
+verifies every draft asset digest before publishing. A conflicting tag or changed
+main branch stops the job. Never move an existing tag. App releases are separate.
