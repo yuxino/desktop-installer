@@ -1,16 +1,20 @@
 # Desktop Installer
 
-适用于 **Tauri 2 + NSIS** 的 Windows 安装界面主题，统一维护布局、文案和角色素材。
-内置 Kiri、Mimi、Viva、Tick 四套主题。每个应用、每种 CPU 架构只生成一个 NSIS 安装程序。
-它内置 [19 种界面语言](src/languages.json)，跟随 Windows 系统语言，未匹配时使用英语。
+**English** · [简体中文](README.zh-CN.md)
 
-<img src="docs/layout.zh-Hans.png" width="640" alt="Mimi 安装完成页设计预览">
+Desktop Installer keeps the layout, translations and character artwork for **Tauri 2 and NSIS** Windows installers in one place.
+It includes themes for Kiri, Mimi, Viva and Tick. Each app ships one NSIS installer per CPU architecture.
+The installer follows the Windows display language and falls back to English if it doesn't match one of the [19 supported languages](src/languages.json).
 
-*2.3.0 布局预览。文字、插画与控件位置来自安装器源码，系统按钮由 Windows 绘制。*
+<img src="docs/layout.zh-Hans.png" width="640" alt="Preview of Mimi’s installation complete page in Simplified Chinese">
 
-## 本地预览
+*Version 2.3.0 layout preview in Simplified Chinese. The installer source defines the text, artwork and control positions. Windows draws the system buttons.*
 
-需要 Node.js 22 或更新版本，无需安装 npm 依赖。
+<a name="本地预览"></a>
+
+## Preview locally
+
+Use Node.js 22 or later. There are no npm dependencies to install.
 
 ```sh
 git clone https://github.com/yuxino/desktop-installer.git
@@ -19,35 +23,43 @@ npm run build
 npm run preview
 ```
 
-打开 `dist/preview.html` 查看布局预览，可切换应用、语言和页面。原生预览编译需要 NSIS 3.11：
+Open `dist/preview.html` to switch between apps, languages and installer pages.
+Compiling the native previews requires NSIS 3.11.
 
 ```sh
 npm run test:nsis
 ```
 
-编译后，每个应用在 `dist/<id>/preview.exe` 中保留一份多语言预览。该程序没有应用安装内容。
-例如，运行 `dist\mimi\preview.exe /LANGID=2052` 可以查看简体中文界面。
-预览中的目录是示例，实际安装、升级和卸载行为由 Tauri 管理。
+Each app gets one multilingual preview at `dist/<id>/preview.exe`. The preview contains no application payload.
+For example, run `dist\mimi\preview.exe /LANGID=2052` to see Mimi in Simplified Chinese.
+The preview uses sample paths. Tauri handles installation, upgrades and uninstallation in the actual app.
 
-## 接入应用
+<a name="接入应用"></a>
 
-按[接入说明](docs/integration.md)添加产品配置和素材，再同步到 Tauri 项目：
+## Integrate an app
+
+Follow the [integration guide](docs/integration.md) to add a product profile and artwork.
+Then sync the theme to your Tauri project.
 
 ```sh
 node scripts/sync.mjs --project ../my-app --product my-app
 ```
 
-同步所有已登记应用：
+To sync all registered apps, use the root directory that contains their repositories.
 
 ```sh
 npm run sync -- --root ../
 ```
 
-执行 `npm run sync -- --root ../ --check` 核对生成结果。应用仓库提交生成文件并重新构建后，新安装包才会使用新版主题。
-主分支更新时和每周一，GitHub Actions 会检查各应用锁定的主题版本及语言列表，发现差异时在检查结果中提示。
+Check the generated files with `npm run sync -- --root ../ --check`.
+Commit them in each app's repository and rebuild the app to include the new theme in its installer.
+On pushes to `main` and every Monday, GitHub Actions checks each app's pinned theme version and language list and reports any differences.
 
-## 文档与许可
+<a name="文档与许可"></a>
 
-[设计说明](docs/architecture.md) · [素材来源](docs/artwork.md) · [贡献指南](CONTRIBUTING.md)
+## Documentation and license
 
-代码、模板和角色素材采用 [MIT 许可](LICENSE)。角色素材由 AI 参考各应用已有形象生成。
+[Architecture](docs/architecture.md) · [Artwork](docs/artwork.md) · [Contributing](CONTRIBUTING.md)
+
+The [MIT license](LICENSE) covers the code, templates and character artwork.
+The artwork was generated with AI using each app's existing character as a reference.
