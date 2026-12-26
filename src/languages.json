@@ -1,0 +1,21 @@
+{
+  "en": ["English", 1033, "English", "Segoe UI"],
+  "zh-Hans": ["SimpChinese", 2052, "简体中文", "Microsoft YaHei UI"],
+  "zh-Hant": ["TradChinese", 1028, "繁體中文", "Microsoft JhengHei UI"],
+  "ja": ["Japanese", 1041, "日本語", "Yu Gothic UI"],
+  "de": ["German", 1031, "Deutsch", "Segoe UI"],
+  "ko": ["Korean", 1042, "한국어", "Malgun Gothic"],
+  "fr": ["French", 1036, "Français", "Segoe UI"],
+  "th": ["Thai", 1054, "ไทย", "Leelawadee UI"],
+  "ru": ["Russian", 1049, "Русский", "Segoe UI"],
+  "es": ["Spanish", 1034, "Español", "Segoe UI"],
+  "pt-BR": ["PortugueseBR", 1046, "Português (Brasil)", "Segoe UI"],
+  "it": ["Italian", 1040, "Italiano", "Segoe UI"],
+  "vi": ["Vietnamese", 1066, "Tiếng Việt", "Segoe UI"],
+  "id": ["Indonesian", 1057, "Bahasa Indonesia", "Segoe UI"],
+  "tr": ["Turkish", 1055, "Türkçe", "Segoe UI"],
+  "pl": ["Polish", 1045, "Polski", "Segoe UI"],
+  "nl": ["Dutch", 1043, "Nederlands", "Segoe UI"],
+  "uk": ["Ukrainian", 1058, "Українська", "Segoe UI"],
+  "ar": ["Arabic", 1025, "العربية", "Segoe UI"]
+}

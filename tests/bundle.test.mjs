@@ -2,10 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, writeFileSync, mkdirSync, existsSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { pathToFileURL } from 'node:url';
 import { join } from 'node:path';
 import { brotliCompressSync, brotliDecompressSync } from 'node:zlib';
 import { compileProduct, productIds, readProduct, readPreviewIcon, themeText, languages, layout, root } from '../src/compiler.mjs';
-import { decodeBundle, digest, buildTheme } from '../src/consumer.mjs';
+import { languageNames, decodeBundle, digest, buildTheme } from '../src/consumer.mjs';
 import { patchConfig, patchPreviewWorkflow, planSync, applyPlan } from '../scripts/sync.mjs';
 import { normalizeBitmap } from '../scripts/prepare-art.mjs';
 import { stageTauriLanguageFiles } from '../scripts/compile-nsis.mjs';
@@ -33,11 +34,11 @@ test('all products build deterministically with native full-color 4x artwork and
       // These live Tauri variables must survive translation, not become literal text.
       for (const placeholder of ['${PRODUCTNAME}', '${VERSION}', '$R4', '$0', '$1']) assert.ok(text.includes(placeholder), `${id} ${name}: ${placeholder}`);
     }
-    assert.equal(identifiers[0].length, 27);
+    assert.equal(identifiers[0].length, 29);
     for (const identifierSet of identifiers.slice(1)) assert.deepEqual(identifiers[0], identifierSet);
     const theme = files['theme.nsh'].toString();
     assert.equal(theme.charCodeAt(0), 0xfeff, 'directly included theme keeps its UTF-8 BOM');
-    assert.equal((theme.match(/^LangString /gm) || []).length, 56);
+    assert.equal((theme.match(/^LangString /gm) || []).length, 9*Object.keys(languages).length);
     assert.doesNotMatch(theme, /^\s*(?:Section|Exec(?:Shell|Wait)?|WriteReg\w+|Delete|RMDir)\b/m);
     assert.doesNotMatch(theme, /!define MUI_PAGE_CUSTOMFUNCTION_(?:PRE|LEAVE)/);
     assert.ok(theme.includes(`MUI_FINISHPAGE_LINK_LOCATION "${bundle.product.repository}"`));
@@ -74,7 +75,7 @@ test('preview icons preserve each application asset and stay outside the product
     assert.equal(bytes.length, entry.size);
     assert.equal(digest(bytes), entry.sha256);
     const { files } = compileProduct(id);
-    assert.deepEqual(Object.keys(files).sort(), ['English.nsh', 'French.nsh', 'German.nsh', 'Japanese.nsh', 'Korean.nsh', 'SimpChinese.nsh', 'TradChinese.nsh', 'preview.nsi', 'sidebar.bmp', 'theme.nsh']);
+    assert.deepEqual(Object.keys(files).sort(), [...languageNames.map(n=>n+'.nsh'), 'preview.nsi', 'sidebar.bmp', 'theme.nsh'].sort());
     const fixture = files['preview.nsi'].toString();
     assert.match(fixture, /!ifndef PREVIEW_ICON\n!error "PREVIEW_ICON is required/);
     assert.ok(fixture.includes('!define MUI_ICON "${PREVIEW_ICON}"'));
@@ -114,7 +115,7 @@ test('native layout fits the dialog, separates actions, and preserves MUI behavi
     if (key === 'page') continue;
     assert.ok(r.x >= layout.page.sidebarWidth && r.y >= 0 && r.x+r.width <= layout.page.width && r.y+r.height <= layout.page.height);
   }
-  const ordered = ['title','finishText','run','shortcut','link'].map(key=>layout[key]);
+  const ordered = ['finishMark','finishTitle','finishText','run','shortcut','link'].map(key=>layout[key]);
   for (let i=1;i<ordered.length;i++) assert.ok(ordered[i-1].y+ordered[i-1].height <= ordered[i].y);
   const bundle = first(), theme = bundle.files['theme.nsh'].toString(), fixture = bundle.files['preview.nsi'].toString();
   assert.match(theme, /MapDialogRect/); assert.match(theme, /SetWindowPos/);
@@ -122,9 +123,12 @@ test('native layout fits the dialog, separates actions, and preserves MUI behavi
   assert.match(theme, /IfRebootFlag yuxino_finish_native/);
   for (const page of ['WELCOME','FINISH']) assert.ok(theme.includes(`!insertmacro MUI_PAGEDECLARATION_${page}`));
   for (const name of ['RUN','SHOWREADME']) assert.ok(fixture.includes(`MUI_FINISHPAGE_${name}_FUNCTION PreviewNoop`));
+  assert.match(fixture, /!define MUI_FINISHPAGE_NOAUTOCLOSE/);
+  assert.doesNotMatch(fixture, /\/UIREPORT=/);
+  assert.match(fixture, /!ifdef PREVIEW_METRICS/);
 });
 
-test('preview shell translations align and the Chinese README uses a matching screenshot', () => {
+test('preview shell translations align and the Chinese README uses a matching layout preview', () => {
   const ui = JSON.parse(readFileSync(join(root, 'locales/preview.json')));
   assert.deepEqual(Object.keys(ui).sort(), Object.keys(languages).sort());
   for (const locale of Object.keys(languages)) {
@@ -132,7 +136,7 @@ test('preview shell translations align and the Chinese README uses a matching sc
     assert.ok(Object.values(ui[locale]).every(s => typeof s === 'string' && s.trim()));
   }
   const readme = readFileSync(join(root, 'README.md'), 'utf8');
-  assert.match(readme, /src="docs\/preview\.zh-Hans\.png"/);
+  assert.match(readme, /src="docs\/layout\.zh-Hans\.png"/);
   assert.doesNotMatch(readme, /src="docs\/preview\.en\.png"/);
 });
 
@@ -203,6 +207,34 @@ test('single-project sync supports a fresh app, is idempotent, and leaves unrela
   assert.ok(windows.build.beforeBuildCommand.endsWith(' && npm run build'));
 });
 
+test('sync protects app-owned translations and explicit language choices', () => {
+  const config = nsis => ({ bundle: { windows: { nsis } } });
+  assert.throws(() => patchConfig(config({customLanguageFiles:{English:'my-strings.nsh'}})), /Custom language file/);
+  assert.throws(() => patchConfig(config({displayLanguageSelector:true})), /Custom language selector/);
+  const legacy = config({customLanguageFiles:{English:'installer-theme/languages/English.nsh'}});
+  assert.equal(patchConfig(legacy).bundle.windows.nsis.customLanguageFiles.English, 'installer-theme/generated/English.nsh');
+});
+
+test('sync and offline builds reject swapped app profiles before extracting files', async t => {
+  const folder = temporary(t), tauri = join(folder, 'src-tauri');
+  const theme = join(tauri, 'installer-theme'), config = join(tauri, 'tauri.conf.json');
+  mkdirSync(tauri);
+  const app = { productName: 'mimi', identifier: 'app.example.mimi' };
+  writeFileSync(config, JSON.stringify(app));
+  assert.throws(() => planSync('kiri', folder), /Wrong installer profile/);
+  applyPlan(planSync('mimi', folder));
+  const loader = await import(pathToFileURL(join(theme, 'build.mjs')).href);
+  assert.ok(loader.loadBundle()['theme.nsh']);
+  writeFileSync(config, JSON.stringify({...app, identifier: 'app.example.kiri'}));
+  assert.throws(() => loader.buildTheme(), /profile does not match/);
+  writeFileSync(config, JSON.stringify(app));
+  const other = compileProduct('kiri');
+  writeFileSync(join(theme, 'theme.bundle.br'), other.compressed);
+  writeFileSync(join(theme, 'theme.lock.json'), JSON.stringify(other.lock));
+  assert.throws(() => loader.buildTheme(), /profile does not match/);
+  assert.equal(existsSync(join(theme, 'generated')), false);
+});
+
 test('bitmap normalization handles top-down images without losing full color', () => {
   const source = Buffer.alloc(62); source.write('BM'); source.writeUInt32LE(54, 10); source.writeUInt32LE(40, 14);
   source.writeInt32LE(1, 18); source.writeInt32LE(-2, 22); source.writeUInt16LE(1, 26); source.writeUInt16LE(24, 28);
@@ -218,7 +250,7 @@ test('every installer language preserves each live Tauri message placeholder', (
     .map(match => [match[1], match[2]]));
   const english = parse('English');
   const tokens = text => (text.match(/\$\{(?:PRODUCTNAME|VERSION)\}|\$R4|\$[01]/g) ?? []).sort();
-  assert.equal(Object.keys(english).length, 27);
+  assert.equal(Object.keys(english).length, 28);
   for (const [name] of Object.values(languages)) {
     const translated = parse(name);
     assert.deepEqual(Object.keys(translated).sort(), Object.keys(english).sort(), name);
@@ -237,4 +269,88 @@ test('every installer language preserves each live Tauri message placeholder', (
         (messages.en[key].match(/\{\w+\}/g) ?? []).sort(), `${locale}: ${key}`);
     }
   }
+});
+
+test('one multilingual output preserves WiX, updater, targets and language fallback', () => {
+  const previous = {
+    bundle:{targets:['nsis','msi'],windows:{wix:{language:'en-US'}}},
+    plugins:{updater:{windows:{installMode:'passive'}}},
+  };
+  const next = patchConfig(previous);
+  assert.deepEqual(next.plugins, previous.plugins);
+  assert.deepEqual(next.bundle.targets, previous.bundle.targets);
+  assert.deepEqual(next.bundle.windows.wix, previous.bundle.windows.wix);
+  assert.equal(next.bundle.windows.nsis.languages[0], 'English');
+  assert.equal(next.bundle.windows.nsis.displayLanguageSelector, false);
+  assert.deepEqual(next.bundle.windows.nsis.languages, languageNames);
+  assert.equal(languageNames.length, 19);
+  const ids = Object.values(languages).map(([,id])=>id);
+  assert.equal(new Set(ids).size, 19);
+  for (const id of productIds) {
+    const {files} = compileProduct(id);
+    const fixture = files['preview.nsi'].toString();
+    const reserved = readProduct(id).tauriDeclaresLegacyFallback === true;
+    assert.equal((fixture.match(/^LangString choowHowToInstall 0 ""$/gm) || []).length, reserved ? 19 : 0);
+    assert.equal((fixture.match(/^!insertmacro MUI_LANGUAGE /gm)||[]).length, 19);
+    assert.equal((fixture.match(/^!include \/CHARSET=UTF8 /gm)||[]).length, 19);
+    assert.doesNotMatch(fixture, /@\w+@|!ifdef PREVIEW_LANGUAGE\b/);
+    for (const [name,code] of Object.values(languages)) {
+      assert.ok(fixture.includes(`!insertmacro MUI_LANGUAGE "${name}"`));
+      assert.ok(fixture.includes(`StrCpy $LANGUAGE ${code}\n`));
+      const text=files[name+'.nsh'].toString();
+      const current=text.match(/^LangString chooseHowToInstall (.+)$/m)?.[1];
+      assert.ok(current && text.includes('LangString choowHowToInstall '+current));
+      const pragmas = text.split('\n').filter(line => line.startsWith('!pragma'));
+      assert.deepEqual(pragmas, reserved ? ['!pragma warning push', '!pragma warning disable 6030', '!pragma warning pop'] : []);
+      if (reserved) assert.ok(text.endsWith(`!pragma warning push\n!pragma warning disable 6030\nLangString choowHowToInstall ${current}\n!pragma warning pop\n`));
+      assert.match(text,/^LangString noPermissionToCloseApp /m);
+      assert.doesNotMatch(text,/\{\{product_name\}\}/);
+    }
+  }
+});
+
+test('welcome and finish rectangles stay separate at common DPI scales in both directions', () => {
+  const tracks=[
+    ['welcomeMark','welcomeTitle','welcomeText'],
+    ['finishMark','finishTitle','finishText','run','shortcut','link'],
+  ];
+  for(const scale of [1,1.5,2]) for (const rtl of [true,false]) {
+    const x=v=>Math.round(v*1.75*scale),y=v=>Math.round(v*2.125*scale);
+    const pageWidth=x(layout.page.width),side=x(layout.page.sidebarWidth);
+    for(const keys of tracks) {
+      let bottom=0;
+      for(const key of keys){
+        const r=layout[key];
+        const left=rtl?pageWidth-x(r.x)-x(r.width):x(r.x);
+        assert.ok(left>=0 && left+x(r.width)<=pageWidth,key);
+        assert.ok(rtl?left+x(r.width)<=pageWidth-side:left>=side,key);
+        assert.ok(y(r.y)>=bottom,key);
+        bottom=y(r.y)+y(r.height);
+        assert.ok(bottom<=y(layout.page.height),key);
+      }
+    }
+  }
+  const theme=first().files['theme.nsh'].toString();
+  assert.match(theme,/\$\(\^RTL\) == 1/);
+  assert.match(theme,/Call "\$\{YUXINO_DIRECTORY_PREVIOUS_SHOW\}"/);
+  assert.match(theme,/!insertmacro MUI_PAGEDECLARATION_DIRECTORY/);
+  assert.doesNotMatch(theme,/@[A-Z_]+@/);
+});
+
+test('decorative marks are bounded, artwork is anchored, and text contrast meets 4.5:1', async () => {
+  const {presentation}=await import('../src/presentation.mjs');
+  const colors=new Set();
+  for(const id of productIds){
+    const {mark,ink}=presentation(id);
+    colors.add(ink);
+    for(const [x,y,w,h] of mark){
+      assert.ok(x>=0 && y>=0 && w>0 && h>0 && x+w<=layout.welcomeMark.width && y+h<=layout.welcomeMark.height);
+    }
+    const [r,g,b]=ink.match(/../g).map(hex=>parseInt(hex,16)/255).map(c=>c<=.04045?c/12.92:((c+.055)/1.055)**2.4);
+    assert.ok(1.05/(.2126*r+.7152*g+.0722*b+.05)>=4.5, id);
+    const bitmap=compileProduct(id).files['sidebar.bmp'];
+    const bottom=bitmap.subarray(54,54+656*3);
+    assert.ok(bottom.filter(n=>n<220).length>50,id);
+  }
+  assert.ok(colors.size>=4);
 });

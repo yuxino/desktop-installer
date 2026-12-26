@@ -1,9 +1,12 @@
 {
-  "page": { "width": 326, "height": 193, "sidebarWidth": 109 },
-  "title": { "x": 120, "y": 24, "width": 195, "height": 28 },
-  "welcomeText": { "x": 120, "y": 64, "width": 195, "height": 105 },
-  "finishText": { "x": 120, "y": 64, "width": 195, "height": 42 },
-  "run": { "x": 120, "y": 116, "width": 195, "height": 12 },
-  "shortcut": { "x": 120, "y": 134, "width": 195, "height": 12 },
-  "link": { "x": 120, "y": 164, "width": 195, "height": 12 }
+  "page": { "width": 331, "height": 193, "sidebarWidth": 124 },
+  "welcomeMark":  { "x": 143, "y": 60,  "width": 21,  "height": 10 },
+  "welcomeTitle": { "x": 142, "y": 80,  "width": 172, "height": 21 },
+  "welcomeText":  { "x": 143, "y": 102, "width": 167, "height": 60 },
+  "finishMark":   { "x": 143, "y": 25,  "width": 21,  "height": 10 },
+  "finishTitle":  { "x": 142, "y": 44,  "width": 172, "height": 20 },
+  "finishText":   { "x": 143, "y": 65,  "width": 167, "height": 31 },
+  "run":          { "x": 143, "y": 104, "width": 170, "height": 13 },
+  "shortcut":     { "x": 143, "y": 122, "width": 170, "height": 13 },
+  "link":         { "x": 143, "y": 156, "width": 170, "height": 15 }
 }

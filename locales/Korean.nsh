@@ -1,11 +1,12 @@
-; Tauri 설치 프로그램 메시지의 @APP@ 번역입니다.
+﻿; Tauri 설치 프로그램 메시지의 @APP@ 번역입니다.
 LangString addOrReinstall ${LANG_KOREAN} "복구 또는 다시 설치"
 LangString alreadyInstalled ${LANG_KOREAN} "@APP@이(가) 이미 설치되어 있습니다"
 LangString alreadyInstalledLong ${LANG_KOREAN} "${PRODUCTNAME} ${VERSION}이(가) 이미 설치되어 있습니다. 수행할 작업을 선택하세요."
 LangString appRunning ${LANG_KOREAN} "@APP@이(가) 실행 중입니다. 앱을 닫은 뒤 다시 시도하세요."
+LangString noPermissionToCloseApp ${LANG_KOREAN} "@APP@ 종료 권한이 없습니다. 직접 종료한 후 다시 시도하세요."
 LangString appRunningOkKill ${LANG_KOREAN} "먼저 작업을 저장하고 진행 중인 작업을 마치세요.$\n확인을 선택하면 @APP@을(를) 강제 종료하고 계속합니다."
 LangString chooseMaintenanceOption ${LANG_KOREAN} "계속하려면 옵션을 선택하세요."
-LangString choowHowToInstall ${LANG_KOREAN} "@APP@ 설치 방법을 선택하세요."
+LangString chooseHowToInstall ${LANG_KOREAN} "@APP@ 설치 방법을 선택하세요."
 LangString createDesktop ${LANG_KOREAN} "바탕 화면 바로 가기 만들기"
 LangString dontUninstall ${LANG_KOREAN} "기존 버전에 덮어 설치"
 LangString dontUninstallDowngrade ${LANG_KOREAN} "기존 버전에 덮어 설치(다운그레이드 시 사용할 수 없음)"

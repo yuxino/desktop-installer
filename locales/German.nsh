@@ -1,11 +1,12 @@
-; @APP@-Übersetzungen für die Meldungen des Tauri-Installers.
+﻿; @APP@-Übersetzungen für die Meldungen des Tauri-Installers.
 LangString addOrReinstall ${LANG_GERMAN} "Reparieren oder neu installieren"
 LangString alreadyInstalled ${LANG_GERMAN} "@APP@ ist bereits installiert"
 LangString alreadyInstalledLong ${LANG_GERMAN} "${PRODUCTNAME} ${VERSION} ist bereits installiert. Wählen Sie die gewünschte Aktion."
 LangString appRunning ${LANG_GERMAN} "@APP@ wird ausgeführt. Schließen Sie die App und versuchen Sie es erneut."
+LangString noPermissionToCloseApp ${LANG_GERMAN} "Keine Berechtigung zum Beenden von @APP@. Schließen Sie die App und versuchen Sie es erneut."
 LangString appRunningOkKill ${LANG_GERMAN} "Speichern Sie Ihre Arbeit und beenden Sie aktive Aufgaben zuerst.$\nMit OK wird @APP@ zwangsweise beendet und die Installation fortgesetzt."
 LangString chooseMaintenanceOption ${LANG_GERMAN} "Wählen Sie eine Option zum Fortfahren."
-LangString choowHowToInstall ${LANG_GERMAN} "Wählen Sie, wie @APP@ installiert werden soll."
+LangString chooseHowToInstall ${LANG_GERMAN} "Wählen Sie, wie @APP@ installiert werden soll."
 LangString createDesktop ${LANG_GERMAN} "Desktop-Verknüpfung erstellen"
 LangString dontUninstall ${LANG_GERMAN} "Über die vorhandene Version installieren"
 LangString dontUninstallDowngrade ${LANG_GERMAN} "Über die vorhandene Version installieren (bei älteren Versionen nicht verfügbar)"

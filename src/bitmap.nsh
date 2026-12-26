@@ -4,6 +4,10 @@
 !macroundef MUI_INTERNAL_FULLWINDOW_LOADWIZARDIMAGE
 !macro MUI_INTERNAL_FULLWINDOW_LOADWIZARDIMAGE _un _hwndImg _ImgPath _RetImgHandle
   System::Store "S"
+  ; Keep the original width for a reboot prompt and its stock radio buttons.
+  ${IfNot} ${RebootFlag}
+    !insertmacro YuxinoMoveControl ${_hwndImg} @PORTRAIT@
+  ${EndIf}
   StrCpy $0 ${_hwndImg}
   StrCpy $1 "${_ImgPath}"
   StrCpy $2 0 ; GDI+ startup token
@@ -60,17 +64,18 @@
       ${If} $8 = 0
       ${AndIf} $R2 > 0
       ${AndIf} $R3 > 0
-        ; Contain the entire portrait, including at font-dependent dialog sizes.
+        ; Fill from the bottom. Limit horizontal scaling so only the upper
+        ; paper margin may be cropped. Hair, hands and face stay in frame.
         StrCpy $R4 $R0
         System::Call 'kernel32::MulDiv(i $R0, i $R3, i $R2) i.R5'
-        ${If} $R5 > $R1
-          StrCpy $R5 $R1
-          System::Call 'kernel32::MulDiv(i $R1, i $R2, i $R3) i.R4'
+        System::Call 'kernel32::MulDiv(i $R1, i 117, i 100) i.R8'
+        ${If} $R5 > $R8
+          StrCpy $R5 $R8
+          System::Call 'kernel32::MulDiv(i $R5, i $R2, i $R3) i.R4'
         ${EndIf}
         IntOp $R6 $R0 - $R4
         IntOp $R6 $R6 / 2
         IntOp $R7 $R1 - $R5
-        IntOp $R7 $R7 / 2
         ${If} $R4 > 0
         ${AndIf} $R5 > 0
           ; PixelFormat24bppRGB: an opaque white canvas avoids alpha fringes.

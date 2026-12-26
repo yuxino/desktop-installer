@@ -2,34 +2,24 @@
 
 ## 1. Add a profile
 
-Copy one of `products/*.json` to `products/my-app.json`. Set:
+Copy a complete file from `products/` to `products/my-app.json`. Set `id` and
+`directory` to `my-app`, update `name`, `publisher` and `repository`, and fill
+each `description` and `tip` entry listed in `src/languages.json`. Use
+`products/kiri.json` as an example. A new profile defaults to the lavender
+palette until you set a palette and mark in `src/presentation.mjs`.
 
-```json
-{
-  "id": "my-app",
-  "directory": "my-app",
-  "name": "My App",
-  "publisher": "Your Name",
-  "repository": "https://github.com/your-name/my-app",
-  "description": {
-    "en": "A short sentence about what your app does.",
-    "zh-Hans": "用一句话介绍应用。",
-    "ja": "アプリを短い一文で紹介します。"
-  },
-  "tip": {
-    "en": "One useful thing to try after installation.",
-    "zh-Hans": "安装后可以试试的一个功能。",
-    "ja": "インストール後に試せる機能を一つ紹介します。"
-  }
-}
-```
+If the Tauri template reserves the legacy maintenance string with
+`LangString choowHowToInstall 0 ""` (as in CLI 2.12.6), set
+`"tauriDeclaresLegacyFallback": true` in the product profile. The preview
+then reproduces the reservation. Only the intentional replacement of that
+empty string is exempt from duplicate warnings. CLI 2.11 needs no flag.
 
 The filename, ID, and directory must match a lowercase slug. The display name
 can contain Unicode, up to 24 characters, excluding NSIS control characters.
 Use a GitHub repository URL. Publisher metadata can be empty and is not rendered
 over the character. Keep each description
 and tip to one short sentence (maximum 130 characters); verify actual wrapping
-in all languages. Products are discovered from the directory, not hardcoded in
+in all languages, including Arabic right-to-left layout. Products are discovered from the directory, not hardcoded in
 the compiler. Remove profiles you do not maintain before syncing all products.
 
 ## 2. Add artwork
@@ -76,8 +66,11 @@ node scripts/sync.mjs --project ../my-app --product my-app
 ```
 
 `test:nsis` needs NSIS 3.11. `sync` writes the presentation bundle and lock into
-`src-tauri/installer-theme/`, together with the identical loader and integration
-test. It updates `src-tauri/tauri.windows.conf.json`, preserving unrelated fields
+`src-tauri/installer-theme/`, together with the loader and integration test.
+The loader checks the selected profile, GitHub destination and Tauri identifier
+before extracting files. Re-sync when the identifier changes. Custom language
+files and an explicit language selector require manual integration.
+Sync updates `src-tauri/tauri.windows.conf.json`, preserving unrelated fields
 and the existing application build command. It does not change versions,
 identifiers, signing keys, updater endpoints, or install modes.
 
@@ -93,7 +86,7 @@ command with a custom working directory or an existing custom NSIS template /
 hooks, automatic sync stops. Integrate manually: run the loader before bundling,
 include generated `theme.nsh` after `MUI2.nsh` and before the MUI welcome/finish macros, point
 `sidebarImage` to `installer-theme/generated/sidebar.bmp`, and configure the
-three generated language tables. Preserve your original hook logic. Combining
+19 generated language tables. Preserve your original hook logic. Combining
 two sets of MUI settings may require resolving duplicate defines. The theme wraps
 the welcome/finish entry macros to reposition native controls; existing SHOW
 callbacks are chained, and PRE/LEAVE callbacks remain in the stock declarations.
@@ -109,7 +102,7 @@ node src-tauri/installer-theme/build.mjs --check
 ```
 
 Build the real Windows package through your normal pipeline. Review the native
-welcome and finish pages at 100%, 150%, and 200% scaling in all seven supported languages; confirm all text fits, Run behaves normally, and the GitHub link
+welcome and finish pages at 100%, 150%, and 200% scaling in all 19 supported languages. Confirm all text fits, Run behaves normally, and the GitHub link
 only opens when clicked. Also exercise your app's existing upgrade path. This
 theme does not implement or change that path.
 

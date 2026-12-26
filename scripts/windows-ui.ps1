@@ -34,6 +34,7 @@ public static class InstallerUI {
   [DllImport("user32.dll")] private static extern bool PostMessage(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
   [DllImport("user32.dll")] private static extern bool PrintWindow(IntPtr window, IntPtr dc, uint flags);
   [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr window);
+  [DllImport("kernel32.dll")] public static extern ushort GetUserDefaultUILanguage();
   [DllImport("user32.dll")] private static extern bool SetProcessDpiAwarenessContext(IntPtr context);
   [DllImport("user32.dll")] private static extern bool RedrawWindow(IntPtr window, IntPtr rect, IntPtr region, uint flags);
   [DllImport("kernel32.dll", CharSet=CharSet.Unicode)] public static extern int GetPrivateProfileInt(string section, string key, int fallback, string path);
@@ -83,6 +84,7 @@ $Dist = (Resolve-Path $Dist).Path
 $null = New-Item -ItemType Directory -Force -Path $Output
 $Output = (Resolve-Path $Output).Path
 $messages = Get-Content (Join-Path $PSScriptRoot '../locales/messages.json') -Raw | ConvertFrom-Json -AsHashtable
+$languages = Get-Content (Join-Path $PSScriptRoot '../src/languages.json') -Raw | ConvertFrom-Json -AsHashtable
 $results = [System.Collections.Generic.List[object]]::new()
 $fonts = [System.Drawing.Text.InstalledFontCollection]::new()
 try {
@@ -111,6 +113,21 @@ function Wait-Text([IntPtr]$Window, [string]$Text) {
   } while ([DateTime]::UtcNow -lt $until)
   throw "Expected native text not found: $Text; visible: $($controls.Text -join ' | ')"
 }
+function Test-PaintedLabel($Bitmap, $Control) {
+  # GetWindowText can succeed before Windows has painted the glyphs.
+  # Sample the label itself, away from the illustration and the border.
+  $pixels = 0
+  for ($y = $Control.Y; $y -lt $Control.Y + $Control.Height; $y += 2) {
+    for ($x = $Control.X; $x -lt $Control.X + $Control.Width; $x += 2) {
+      $color = $Bitmap.GetPixel($x, $y)
+      if ($color.R -lt 200 -and $color.G -lt 200 -and $color.B -lt 200) {
+        $pixels++
+        if ($pixels -ge 8) { return $true }
+      }
+    }
+  }
+  return $false
+}
 function Save-Page([IntPtr]$Window, [string]$Name, [string]$BitmapReport = '') {
   Start-Sleep -Milliseconds 150
   $controls = [InstallerUI]::Controls($Window)
@@ -123,12 +140,24 @@ function Save-Page([IntPtr]$Window, [string]$Name, [string]$BitmapReport = '') {
   # private Windows assemblies which must not become C# compilation dependencies.
   $bitmap = [System.Drawing.Bitmap]::new($width, $height)
   try {
-    $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
-    try {
-      $graphics.Clear([System.Drawing.Color]::Magenta)
-      $dc = $graphics.GetHdc()
-      try { [InstallerUI]::Render($Window, $dc) } finally { $graphics.ReleaseHdc($dc) }
-    } finally { $graphics.Dispose() }
+    $labels = @()
+    if ($Name -match '-(welcome|finish)$') {
+      $labels = @($controls | Where-Object { $_.Id -in 1201,1202 -and $_.Class -eq 'Static' -and $_.Text })
+      if ($labels.Count -ne 2) { throw 'Title or body label missing' }
+    }
+    for ($attempt = 1; $attempt -le 4; $attempt++) {
+      $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+      try {
+        $graphics.Clear([System.Drawing.Color]::Magenta)
+        $dc = $graphics.GetHdc()
+        try { [InstallerUI]::Render($Window, $dc) } finally { $graphics.ReleaseHdc($dc) }
+      } finally { $graphics.Dispose() }
+      $blank = @($labels | Where-Object { !(Test-PaintedLabel $bitmap $_) })
+      if ($blank.Count -eq 0) { break }
+      if ($attempt -eq 4) { throw "Unpainted native text: $($blank.Text -join ' | ')" }
+      Write-Host "$Name waiting for native text paint (attempt $attempt)"
+      Start-Sleep -Milliseconds 250
+    }
     $colors = [System.Collections.Generic.HashSet[int]]::new()
     for ($y = 5; $y -lt $height; $y += 5) {
       for ($x = 5; $x -lt $width; $x += 5) { $null = $colors.Add($bitmap.GetPixel($x, $y).ToArgb()) }
@@ -145,8 +174,12 @@ function Save-Page([IntPtr]$Window, [string]$Name, [string]$BitmapReport = '') {
     $portrait = @($controls | Where-Object Id -eq 1200)
     $content = @($controls | Where-Object { $_.Class -eq '#32770' -and $_.Id -eq 0 })
     if ($portrait.Count -ne 1 -or $content.Count -ne 1) { throw 'Native page controls missing' }
+    if ($Name -match '-ar-' -and $portrait[0].X -lt $content[0].X + $content[0].Width / 2) {
+      throw 'Arabic layout did not move the portrait to the right'
+    }
     foreach ($control in @($controls | Where-Object { $_.Id -ge 1201 -and $_.Text })) {
-      if ($control.X -lt $portrait[0].X + $portrait[0].Width -or
+      $overlap = $control.X -lt ($portrait[0].X + $portrait[0].Width) -and ($control.X + $control.Width) -gt $portrait[0].X
+      if ($overlap -or $control.X -lt $content[0].X -or
           $control.X + $control.Width -gt $content[0].X + $content[0].Width -or
           $control.Y + $control.Height -gt $content[0].Y + $content[0].Height) {
         throw "Text control overlaps the portrait or leaves the page: $($control.Text)"
@@ -165,17 +198,23 @@ function Save-Page([IntPtr]$Window, [string]$Name, [string]$BitmapReport = '') {
 
 foreach ($profile in Get-ChildItem (Join-Path $PSScriptRoot '../products') -Filter '*.json' | Sort-Object Name) {
   $product = Get-Content $profile.FullName -Raw | ConvertFrom-Json
-  foreach ($locale in @('en', 'zh-Hans', 'zh-Hant', 'ja', 'de', 'ko', 'fr')) {
+  foreach ($locale in $languages.Keys) {
+    $langId = $languages[$locale][1]
     $name = "$($product.id)-$locale"
     $process = $null
     $window = [IntPtr]::Zero
     try {
-      $exe = Join-Path $Dist "$($product.id)/preview-$locale.exe"
-      $bitmapReport = Join-Path $Output "$name.bitmap.ini"
-      $process = Start-Process -FilePath $exe -ArgumentList ('/UIREPORT="' + $bitmapReport + '"') -PassThru
+      $exe = Join-Path $Dist "$($product.id)/preview.exe"
+      # Exercise normal language detection for the runner's own UI language.
+      $automatic = $langId -eq [InstallerUI]::GetUserDefaultUILanguage()
+      $options = @('/UIREPORT')
+      if (!$automatic) { $options += "/LANGID=$langId" }
+      $process = Start-Process -FilePath $exe -ArgumentList $options -PassThru
+      $bitmapReport = Join-Path (Split-Path $exe) "preview-$($process.Id).ini"
       $window = Wait-Window $process
       $welcome = $messages[$locale].welcomeTitle.Replace('{app}', $product.name)
       Wait-Text $window $welcome
+      Wait-Text $window $product.description.$locale
       $null = Save-Page $window "$name-welcome" $bitmapReport
       [InstallerUI]::Navigate($window, 1)
       # The Directory page owns a native path edit; it must be reachable and Back must work.
@@ -186,30 +225,58 @@ foreach ($profile in Get-ChildItem (Join-Path $PSScriptRoot '../products') -Filt
         Start-Sleep -Milliseconds 100
       } while ([DateTime]::UtcNow -lt $until)
       if ($edits.Count -eq 0) { throw 'Directory page not reached' }
-      $null = Save-Page $window "$name-directory"
+      Wait-Text $window ($messages[$locale].directoryText)
+      $directory = Save-Page $window "$name-directory"
+      $edit = @($directory | Where-Object Id -eq 1019)
+      $browse = @($directory | Where-Object Id -eq 1001)
+      if ($edit.Count -ne 1 -or $browse.Count -ne 1 -or $edit[0].Width -lt 80 -or
+          ($edit[0].X -lt $browse[0].X + $browse[0].Width -and $edit[0].X + $edit[0].Width -gt $browse[0].X)) {
+        throw 'Missing or overlapping path and Browse controls'
+      }
       [InstallerUI]::Navigate($window, 3)
       Wait-Text $window $welcome
       [InstallerUI]::Navigate($window, 1)
-      Start-Sleep -Milliseconds 150
+      Wait-Text $window ($messages[$locale].directoryText)
       [InstallerUI]::Navigate($window, 1)
-      Wait-Text $window $messages[$locale].finishTitle
+      # Match Tauri's MUI_FINISHPAGE_NOAUTOCLOSE. Wait for the progress
+      # control and a re-enabled Next button before leaving this page.
+      $until = [DateTime]::UtcNow.AddSeconds(15)
+      do {
+        Start-Sleep -Milliseconds 100
+        $progress = [InstallerUI]::Controls($window)
+        $ready = @($progress | Where-Object Class -eq 'msctls_progress32').Count -gt 0 -and
+          @($progress | Where-Object { $_.Id -eq 1 -and $_.Enabled -and $_.Class -eq 'Button' }).Count -eq 1
+      } while (!$ready -and [DateTime]::UtcNow -lt $until)
+      if (!$ready) { throw 'The progress page did not enable Next' }
+      [InstallerUI]::Navigate($window, 1)
+      $finish = $messages[$locale].finishTitle.Replace('{app}', $product.name)
+      Wait-Text $window $finish
+      Wait-Text $window $product.tip.$locale
       $controls = Save-Page $window "$name-finish" $bitmapReport
       $runText = $messages[$locale].runText.Replace('{app}', $product.name)
       $starText = $messages[$locale].starLink.Replace('{app}', $product.name)
       $run = @($controls | Where-Object Text -eq $runText)
       $link = @($controls | Where-Object Text -eq $starText)
       if ($run.Count -ne 1 -or $link.Count -ne 1) { throw 'Missing or duplicated localized Finish controls' }
-      $handle = [IntPtr]$run[0].Handle
-      $original = [InstallerUI]::CheckState($handle)
-      [InstallerUI]::Toggle($handle)
-      if ([InstallerUI]::CheckState($handle) -eq $original) { throw 'Run checkbox does not toggle' }
-      [InstallerUI]::Toggle($handle)
-      if ([InstallerUI]::CheckState($handle) -ne $original) { throw 'Run checkbox state was not restored' }
+      $langFile = Join-Path (Split-Path $exe) "$($languages[$locale][0]).nsh"
+      $translation = Select-String -LiteralPath $langFile -Pattern '^LangString createDesktop \S+ "(.+)"$'
+      $shortcutText = $translation.Matches[0].Groups[1].Value
+      $shortcut = @($controls | Where-Object { $_.Class -eq 'Button' -and $_.Text -eq $shortcutText })
+      if ($shortcut.Count -ne 1) { throw 'Desktop shortcut checkbox missing' }
+      foreach ($check in @($run[0], $shortcut[0])) {
+        $handle = [IntPtr]$check.Handle
+        $original = [InstallerUI]::CheckState($handle)
+        [InstallerUI]::Toggle($handle)
+        if ([InstallerUI]::CheckState($handle) -eq $original) { throw 'Finish checkbox does not toggle' }
+        [InstallerUI]::Toggle($handle)
+        if ([InstallerUI]::CheckState($handle) -ne $original) { throw 'Finish checkbox state was not restored' }
+      }
       $dpi = [InstallerUI]::GetDpiForWindow($window)
       [InstallerUI]::Navigate($window, 1)
       if (!$process.WaitForExit(10000)) { throw 'Finish did not close the preview' }
       if ($process.ExitCode -ne 0) { throw "Preview exit code $($process.ExitCode)" }
-      $results.Add(@{ product=$product.id; locale=$locale; dpi=$dpi; status='passed'; pages=@('welcome','directory','finish'); interactions=@('next','back','finish','toggle-run'); executableSha256=(Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant() })
+      Move-Item -LiteralPath $bitmapReport -Destination (Join-Path $Output "$name.bitmap.ini") -Force
+      $results.Add(@{ product=$product.id; locale=$locale; automaticLanguage=$automatic; dpi=$dpi; status='passed'; pages=@('welcome','directory','progress','finish'); interactions=@('next','back','finish','toggle-run','toggle-shortcut'); executableSha256=(Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant() })
       Write-Host "$name native pages and interactions passed (DPI $dpi)"
     } catch {
       if ($window -ne [IntPtr]::Zero) {

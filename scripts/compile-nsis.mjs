@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync, readdirSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { root, productIds, languages } from '../src/compiler.mjs';
@@ -31,15 +31,20 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   for (const id of productIds) {
     const directory = join(root, 'dist', id);
     const languageDirectory = stageTauriLanguageFiles(directory);
-    for (const [locale, [, language]] of Object.entries(languages)) {
-      const output = join(directory, `preview-${locale}.exe`);
-      const result = spawnSync(compiler, [`${prefix}V2`, `${prefix}DPREVIEW_LANGUAGE=${language}`,
-        `${prefix}DPREVIEW_ICON=${join(directory, 'preview.ico')}`,
-        `${prefix}DPREVIEW_LANGUAGE_DIR=${languageDirectory}`, `${prefix}DPREVIEW_OUTPUT=${output}`, 'preview.nsi'], {
-        cwd: directory, encoding: 'utf8', maxBuffer: 4 * 1024 * 1024,
-      });
-      if (result.status !== 0) { console.error(result.error || result.stderr || result.stdout); process.exit(1); }
-      console.log(`${id}: ${locale} NSIS compiled through Tauri's custom-language encoding`);
+    // One multilingual test executable per product. Clear only legacy outputs
+    // from this script so an incremental build cannot ship obsolete previews.
+    for (const locale of Object.keys(languages)) {
+      rmSync(join(directory, `preview-${locale}.exe`), { force: true });
     }
+    const output = join(directory, 'preview.exe');
+    const result = spawnSync(compiler, [`${prefix}V2`, `${prefix}WX`, `${prefix}DPREVIEW_METRICS`,
+      `${prefix}DPREVIEW_ICON=${join(directory, 'preview.ico')}`,
+      `${prefix}DPREVIEW_LANGUAGE_DIR=${languageDirectory}`, `${prefix}DPREVIEW_OUTPUT=${output}`, 'preview.nsi'], {
+      cwd: directory, encoding: 'utf8', maxBuffer: 4 * 1024 * 1024,
+    });
+    if (result.status !== 0) { console.error(result.error || result.stderr + result.stdout); process.exit(1); }
+    const outputs = readdirSync(directory).filter(name=>/^preview(?:-.*)?\.exe$/i.test(name));
+    if (outputs.length !== 1 || outputs[0] !== 'preview.exe') throw new Error('Expected one multilingual preview');
+    console.log(`${id}: one NSIS preview, ${Object.keys(languages).length} languages with Tauri encoding`);
   }
 }
