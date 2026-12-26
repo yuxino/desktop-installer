@@ -39,7 +39,12 @@ wordmarks. The native caption identifies the application. The authoring script e
 normalizes it to 24-bit bottom-up RGB, and stores it losslessly as
 `sidebar.bmp.br`. `bitmap.json` ties that rendering to its master and checksum.
 
-Welcome, thanks, navigation, errors, and the optional Star link are native
+In 2.3.0 the compiler verifies the source bitmap first. `src/presentation.mjs`
+places it at the bottom of the page and draws the halo, orbit and highlights
+only on exterior paper. The HTML preview uses the resulting native pixels.
+There are no language-specific or network-loaded images.
+
+Welcome text, first-run tips, navigation, errors, and the optional Star link are native
 localized text. They are never flattened into the picture. Source images and
 the authored PNG are included under the repository's MIT license.
 

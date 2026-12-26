@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync, mkdirSync, existsSync, unlinkSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { root, productIds, compileProduct } from '../src/compiler.mjs';
+import { root, productIds, compileProduct, languageNames, readProduct } from '../src/compiler.mjs';
 
 export const obsolete = ['artwork.lock.json', 'ensure-artwork.mjs', 'theme.nsh', 'preview.nsi',
   'render-brand.swift', 'pack-brand.mjs', 'brand/manifest.json', 'brand/sidebar.bmp.br', 'brand/header.bmp.br',
@@ -19,9 +19,18 @@ export function patchConfig(config) {
   for (const key of ['sidebarImage', 'headerImage', 'uninstallerHeaderImage']) {
     if (nsis[key] && !nsis[key].startsWith('installer-theme/')) throw new Error(`Custom ${key} detected; integrate manually.`);
   }
+  for (const [language, path] of Object.entries(nsis.customLanguageFiles ?? {})) {
+    if (!languageNames.includes(language) ||
+        ![generated, 'installer-theme/languages/'].some(dir => path === `${dir}${language}.nsh`)) {
+      throw new Error(`Custom language file for ${language} detected. Integrate manually.`);
+    }
+  }
+  if (nsis.displayLanguageSelector === true) {
+    throw new Error('Custom language selector detected. Preserve this choice during manual integration.');
+  }
   nsis.installerHooks = generated + 'theme.nsh'; nsis.sidebarImage = generated + 'sidebar.bmp';
   delete nsis.headerImage; delete nsis.uninstallerHeaderImage;
-  nsis.languages = ['English', 'SimpChinese', 'TradChinese', 'Japanese', 'German', 'Korean', 'French']; nsis.displayLanguageSelector = false;
+  nsis.languages = [...languageNames]; nsis.displayLanguageSelector = false;
   nsis.customLanguageFiles = Object.fromEntries(nsis.languages.map(l => [l, generated + l + '.nsh']));
   // Preserve string commands; custom cwd/wait object commands require manual integration.
   if (result.build?.beforeBuildCommand) {
@@ -63,11 +72,17 @@ export function patchPreviewWorkflow(source) {
 }
 
 export function planSync(id, projectPath) {
-  const bundle = compileProduct(id), folder = join(projectPath, 'src-tauri/installer-theme');
+  const folder = join(projectPath, 'src-tauri/installer-theme');
   const configPath = join(projectPath, 'src-tauri/tauri.windows.conf.json');
   const basePath = join(projectPath, 'src-tauri/tauri.conf.json');
   if (!existsSync(basePath)) throw new Error(`Not a Tauri JSON project: ${projectPath}`);
   const base = JSON.parse(readFileSync(basePath));
+  const known = productIds.find(key => readProduct(key).name.toLowerCase() === base.productName?.toLowerCase());
+  if (known && known !== id) throw new Error(`Wrong installer profile for ${base.productName}`);
+  const bundle = compileProduct(id);
+  const binding = JSON.stringify({ product: id, repository: bundle.product.repository, identifier: base.identifier ?? null });
+  const loader = readFileSync(join(root, 'src/consumer.mjs'), 'utf8')
+    .replace('const profile = null;', () => `const profile = ${binding};`);
   // The platform overlay must not conceal hooks or artwork inherited from base config.
   if (base.bundle?.windows?.nsis) patchConfig({ bundle: { windows: { nsis: base.bundle.windows.nsis } } });
   const windows = existsSync(configPath) ? JSON.parse(readFileSync(configPath)) : { $schema: 'https://schema.tauri.app/config/2' };
@@ -77,13 +92,13 @@ export function planSync(id, projectPath) {
   if (!windows.build.beforeBuildCommand) windows.build.beforeBuildCommand = buildCommand;
   const config = patchConfig(windows);
   const files = new Map([
-    [join(folder, 'build.mjs'), readFileSync(join(root, 'src/consumer.mjs'))],
+    [join(folder, 'build.mjs'), Buffer.from(loader)],
     [join(folder, 'theme.node.mjs'), readFileSync(join(root, 'src/consumer-test.mjs'))],
     [join(folder, 'theme.bundle.br'), bundle.compressed],
     [join(folder, 'theme.lock.json'), Buffer.from(JSON.stringify(bundle.lock, null, 2) + '\n')],
     [join(folder, '.gitignore'), Buffer.from('/generated/\n/artwork/\n/.cache/\n*.exe\n*.tmp\n')],
     [join(folder, '.gitattributes'), Buffer.from('* text=auto eol=lf\n*.br binary\n*.bmp binary\n')],
-    [join(folder, 'README.md'), Buffer.from(`# ${bundle.product.name} installer\n\nPresentation source: [yuxino/desktop-installer](https://github.com/yuxino/desktop-installer).\nPinned version: **${bundle.lock.version}**. This directory is generated; edit the shared repository.\n\nBuild offline from the application root:\n\n\x60\x60\x60sh\nnode src-tauri/installer-theme/build.mjs\nnode --test src-tauri/installer-theme/theme.node.mjs\nnode src-tauri/installer-theme/build.mjs --check\n\x60\x60\x60\n\nThe Windows config uses native Tauri/NSIS installation and update behavior, a lossless\n4x full-color half-body sidebar, and English / Simplified Chinese / Traditional Chinese / Japanese / German / Korean / French dialogs.\nThe optional GitHub link opens only when clicked on Finish.\n\nUpdate all consumers from the shared repository:\n\n\x60\x60\x60sh\nnpm run sync -- --root <parent-of-application-repositories>\n\x60\x60\x60\n\nCommit the resulting bundle and lock together. Old releases keep their pinned artwork.\nNo network, Swift, image service, or package install is needed to unpack this bundle.\n`)],
+    [join(folder, 'README.md'), Buffer.from(`# ${bundle.product.name} installer\n\nPresentation source: [yuxino/desktop-installer](https://github.com/yuxino/desktop-installer).\nPinned version: **${bundle.lock.version}**. This directory is generated; edit the shared repository.\n\nBuild offline from the application root:\n\n\x60\x60\x60sh\nnode src-tauri/installer-theme/build.mjs\nnode --test src-tauri/installer-theme/theme.node.mjs\nnode src-tauri/installer-theme/build.mjs --check\n\x60\x60\x60\n\nThe Windows config uses native Tauri/NSIS installation and update behavior, a lossless\n4x full-color half-body sidebar, and 19 languages in a single NSIS installer per architecture.\nThe optional GitHub link opens only when clicked on Finish.\n\nUpdate all consumers from the shared repository:\n\n\x60\x60\x60sh\nnpm run sync -- --root <parent-of-application-repositories>\n\x60\x60\x60\n\nCommit the resulting bundle and lock together. Old releases keep their pinned artwork.\nNo network, Swift, image service, or package install is needed to unpack this bundle.\n`)],
     [configPath, Buffer.from(JSON.stringify(config, null, 2) + '\n')],
   ]);
   const workflowPath = join(projectPath, '.github/workflows/installer-theme.yml');

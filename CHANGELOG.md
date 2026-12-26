@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.3.0 — Unreleased
+
+- Anchor the four original portraits at the bottom of a tinted sidebar. Add a product-specific mark and shorten welcome and first-run copy.
+- Keep the native path editor, disk space indicators, shortcut and launch options. Mirror layout for Arabic.
+- Ship 19 languages in one NSIS executable per target. Keep the old maintenance key for Tauri CLI 2.11 and include its corrected name and the close-permission message for 2.12.
+- Exercise all locales through one payload-free preview executable per app. Show the three main pages in the offline layout preview.
+- Report app version and language drift in read-only CI checks. Application builds stay offline.
+- No changes to WiX settings, application releases, update keys, or endpoints.
+
+## 2.2.0 — Source only
+
+- Expand the four active profiles to seven languages and exercise the native previews in Windows CI.
+
 ## 2.1.2 — 2026-09-13
 
 - Use each application's existing character ICO for native preview executables and title bars.

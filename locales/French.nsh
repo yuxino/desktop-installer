@@ -1,11 +1,12 @@
-; Traductions de @APP@ pour les messages de l’installateur Tauri.
+﻿; Traductions de @APP@ pour les messages de l’installateur Tauri.
 LangString addOrReinstall ${LANG_FRENCH} "Réparer ou réinstaller"
 LangString alreadyInstalled ${LANG_FRENCH} "@APP@ est déjà installé"
 LangString alreadyInstalledLong ${LANG_FRENCH} "${PRODUCTNAME} ${VERSION} est déjà installé. Choisissez l’action à effectuer."
 LangString appRunning ${LANG_FRENCH} "@APP@ est en cours d’exécution. Fermez l’application, puis réessayez."
+LangString noPermissionToCloseApp ${LANG_FRENCH} "Droits insuffisants pour fermer @APP@. Fermez l’application et réessayez."
 LangString appRunningOkKill ${LANG_FRENCH} "Enregistrez votre travail et terminez les tâches actives d’abord.$\nChoisissez OK pour forcer la fermeture de @APP@ et continuer."
 LangString chooseMaintenanceOption ${LANG_FRENCH} "Choisissez une option pour continuer."
-LangString choowHowToInstall ${LANG_FRENCH} "Choisissez comment installer @APP@."
+LangString chooseHowToInstall ${LANG_FRENCH} "Choisissez comment installer @APP@."
 LangString createDesktop ${LANG_FRENCH} "Créer un raccourci sur le bureau"
 LangString dontUninstall ${LANG_FRENCH} "Installer par-dessus la version existante"
 LangString dontUninstallDowngrade ${LANG_FRENCH} "Installer par-dessus la version existante (indisponible pour revenir à une ancienne version)"

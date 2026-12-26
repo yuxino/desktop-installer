@@ -1,0 +1,32 @@
+name: Installer version checks
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: '17 2 * * 1'
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [Kiri, Mimi, Tick, Viva]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: yuxino/${{ matrix.app }}
+          path: current
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /src-tauri/installer-theme/theme.lock.json
+            /src-tauri/tauri.windows.conf.json
+      - name: Compare pinned version and languages
+        run: node scripts/check-consumer.mjs "${{ matrix.app }}" current

@@ -1,11 +1,12 @@
-; @APP@ 的 Tauri 安裝程式訊息。
+﻿; @APP@ 的 Tauri 安裝程式訊息。
 LangString addOrReinstall ${LANG_TRADCHINESE} "修復或重新安裝"
 LangString alreadyInstalled ${LANG_TRADCHINESE} "已安裝 @APP@"
 LangString alreadyInstalledLong ${LANG_TRADCHINESE} "已安裝 ${PRODUCTNAME} ${VERSION}。請選擇要執行的操作。"
 LangString appRunning ${LANG_TRADCHINESE} "@APP@ 正在執行。請先關閉再試一次。"
+LangString noPermissionToCloseApp ${LANG_TRADCHINESE} "安裝程式無權關閉 @APP@。請手動結束應用程式後再試一次。"
 LangString appRunningOkKill ${LANG_TRADCHINESE} "請先儲存工作並完成目前的任務。$\n選擇「確定」將強制結束 @APP@ 並繼續。"
 LangString chooseMaintenanceOption ${LANG_TRADCHINESE} "請選擇一個選項以繼續。"
-LangString choowHowToInstall ${LANG_TRADCHINESE} "請選擇 @APP@ 的安裝方式。"
+LangString chooseHowToInstall ${LANG_TRADCHINESE} "請選擇 @APP@ 的安裝方式。"
 LangString createDesktop ${LANG_TRADCHINESE} "建立桌面捷徑"
 LangString dontUninstall ${LANG_TRADCHINESE} "覆蓋安裝現有版本"
 LangString dontUninstallDowngrade ${LANG_TRADCHINESE} "覆蓋安裝現有版本（降級時無法使用）"
