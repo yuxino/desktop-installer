@@ -1,4 +1,5 @@
 # Only use disposable GitHub-hosted Windows workers. No release credentials.
+param([switch]$PublishedControl)
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 if (!$IsWindows -or $env:GITHUB_ACTIONS -ne 'true' -or $env:INSTALLER_RUNNER -ne 'github-hosted' -or
@@ -11,15 +12,6 @@ if ($env:EXPECTED_APP -notin @('Mimi','Kiri','Tick','Viva') -or $name -ne $env:E
 }
 $version = $app.version
 if ([version]$version -le [version]$env:PREVIOUS_VERSION) { throw 'This must be an upgrade' }
-$bundle = 'consumer/src-tauri/target/release/bundle'
-$setups = @(Get-ChildItem "$bundle/nsis" -File -Filter '*-setup.exe')
-if ($setups.Count -ne 1 -or $setups[0].Name -ne "$($name)_$($version)_$($env:EXPECTED_ARCH)-setup.exe") {
-  throw "Unexpected NSIS outputs $($setups -join ', ')"
-}
-if ($name -eq 'Mimi' -and @(Get-ChildItem "$bundle/msi" -File -Filter '*.msi').Count -ne 1) {
-  throw 'The separate WiX package is missing or duplicated'
-}
-$candidate = $setups[0].FullName
 $work = Join-Path $env:RUNNER_TEMP ("installer-check-" + [guid]::NewGuid().ToString('N'))
 $null = New-Item -ItemType Directory -Path $work
 $install = Join-Path $work 'App under test'
@@ -38,10 +30,74 @@ curl.exe --fail --show-error --silent --location --proto '=https' --retry 3 --ma
 if ($LASTEXITCODE -ne 0 -or (Get-FileHash $old -Algorithm SHA256).Hash -ne $env:PREVIOUS_SHA256) {
   throw 'Release digest mismatch'
 }
+if ($PublishedControl) {
+  if ($name -ne 'Mimi' -or $version -ne '1.8.10' -or $env:EXPECTED_ARCH -ne 'x64') { throw 'Wrong control version' }
+  $candidate = Join-Path $work 'mimi_1.8.10_x64-setup.exe'
+  curl.exe --fail --show-error --silent --location --proto '=https' --retry 3 --max-time 150 --output $candidate 'https://github.com/yuxino/Mimi/releases/download/v1.8.10/mimi_1.8.10_x64-setup.exe'
+  if ($LASTEXITCODE -ne 0 -or (Get-FileHash $candidate).Hash -ne '116cdf82b2947057ee8121dfdfe7d5023034f923d60b8cc2c5dd3aa61982f266') {
+    throw 'Control digest mismatch'
+  }
+} else {
+  $bundle = 'consumer/src-tauri/target/release/bundle'
+  $setups = @(Get-ChildItem "$bundle/nsis" -File -Filter '*-setup.exe')
+  if ($setups.Count -ne 1 -or $setups[0].Name -ne "$($name)_$($version)_$($env:EXPECTED_ARCH)-setup.exe") {
+    throw "Unexpected NSIS outputs $($setups -join ', ')"
+  }
+  if ($name -eq 'Mimi' -and @(Get-ChildItem "$bundle/msi" -File -Filter '*.msi').Count -ne 1) {
+    throw 'The separate WiX package is missing or duplicated'
+  }
+  $candidate = $setups[0].FullName
+}
+function Show-SetupStatus($Process) {
+  # Read only the installer's own visible controls in the disposable worker.
+  # Never dismiss prompts or click through a failure.
+  Add-Type -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class SetupWindows {
+  private delegate bool Visitor(IntPtr window, IntPtr unused);
+  [DllImport("user32.dll")] static extern bool EnumWindows(Visitor visit, IntPtr unused);
+  [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr window, Visitor visit, IntPtr unused);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint owner);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)]
+  static extern IntPtr SendMessageTimeout(IntPtr window, uint msg, IntPtr capacity, StringBuilder text, uint flags, uint timeout, out IntPtr count);
+  public static string[] Captions(uint pid) {
+    var labels = new List<string>();
+    Visitor collect = (w, unused) => {
+      GetWindowThreadProcessId(w, out uint owner);
+      if (owner == pid && IsWindowVisible(w)) {
+        var text = new StringBuilder(384);
+        SendMessageTimeout(w, 13, (IntPtr)text.Capacity, text, 2, 300, out IntPtr length);
+        if (length.ToInt64() > 0) labels.Add(text.ToString());
+      }
+      return labels.Count < 24;
+    };
+    EnumWindows((w, unused) => {
+      GetWindowThreadProcessId(w, out uint owner);
+      if (owner == pid && IsWindowVisible(w)) {
+        collect(w, unused);
+        EnumChildWindows(w, collect, unused);
+      }
+      return true;
+    }, IntPtr.Zero);
+    return labels.ToArray();
+  }
+}
+'@
+  Write-Host "Visible installer controls: $([SetupWindows]::Captions($Process.Id) -join ' | ')"
+  Write-Host "Registered version: $(Get-ItemPropertyValue $key DisplayVersion -ErrorAction SilentlyContinue)"
+}
 function Invoke-Setup([string]$File, [string]$Options) {
   # NSIS requires an unquoted /D path as the final argument.
+  Write-Host "Run $([IO.Path]::GetFileName($File)) $Options"
   $process = Start-Process -FilePath $File -ArgumentList $Options -WorkingDirectory $work -PassThru
-  if (!$process.WaitForExit(90000)) { throw 'NSIS did not exit' }
+  if (!$process.WaitForExit(90000)) {
+    Show-SetupStatus $process
+    throw 'NSIS did not exit within 90 seconds'
+  }
   if ($process.ExitCode -ne 0) { throw "NSIS exit code $($process.ExitCode)" }
 }
 function Assert-Installed([string]$ExpectedVersion, [bool]$Shortcut) {
@@ -96,4 +152,4 @@ Assert-Data
 Invoke-Setup $candidate '/P /UPDATE'
 if ((Assert-Installed $version $false) -ne $clean) { throw 'Repair changed the application' }
 Test-Uninstall
-Write-Host "PASS $name $env:EXPECTED_ARCH $env:PREVIOUS_VERSION -> $version. Setup SHA-256 $((Get-FileHash $candidate).Hash)"
+Write-Host "PASS $env:EXPECTED_APP $env:EXPECTED_ARCH $env:PREVIOUS_VERSION -> $version. Setup SHA-256 $((Get-FileHash $candidate).Hash)"

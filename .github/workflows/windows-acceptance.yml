@@ -128,3 +128,31 @@ jobs:
           EXPECTED_ARCH: ${{ matrix.arch }}
           EXPECTED_APP: ${{ matrix.repo }}
         run: ./scripts/windows-acceptance.ps1
+
+  published-control:
+    name: Public Mimi upgrade before the theme change
+    if: github.repository == 'yuxino/desktop-installer' && (github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: yuxino/Mimi
+          ref: d3f056b9406a119425d64d02eb84d57c3d851ce7
+          path: consumer
+          sparse-checkout: src-tauri/tauri.conf.json
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Run the same lifecycle with the two published NSIS installers
+        shell: pwsh
+        env:
+          INSTALLER_RUNNER: ${{ runner.environment }}
+          PREVIOUS_URL: https://github.com/yuxino/Mimi/releases/download/v1.8.9/mimi_1.8.9_x64-setup.exe
+          PREVIOUS_SHA256: 7e1f8a778c8eb3c1d1addaca9c0d7a1a3bf592846abfb21153b5d920f42d781f
+          PREVIOUS_VERSION: '1.8.9'
+          EXPECTED_ARCH: x64
+          EXPECTED_APP: Mimi
+        run: ./scripts/windows-acceptance.ps1 -PublishedControl
