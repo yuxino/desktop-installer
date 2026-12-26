@@ -3,6 +3,7 @@
   "name": "Mimi",
   "repository": "https://github.com/yuxino/mimi",
   "directory": "mimi",
+  "legacyMaintenanceAlias": false,
   "description": {
     "en": "Live translated subtitles for the audio playing on your computer.",
     "zh-Hans": "把电脑里播放的声音，实时转成双语字幕。",
@@ -19,7 +20,7 @@
     "vi": "Tạo và dịch phụ đề trực tiếp từ âm thanh máy tính.",
     "id": "Teks dan terjemahan langsung dari audio komputer.",
     "tr": "Bilgisayarınızdaki ses için canlı altyazı ve çeviri.",
-    "pl": "Napisy i tłumaczenie na żywo dla dźwięku z komputera.",
+    "pl": "Napisy na żywo z tłumaczeniem.",
     "nl": "Live ondertiteling en vertaling voor het geluid van je computer.",
     "uk": "Субтитри й переклад звуку з комп’ютера в реальному часі.",
     "ar": "حوّل صوت الكمبيوتر إلى نص وترجمة فورية."

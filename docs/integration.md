@@ -8,6 +8,10 @@ each `description` and `tip` entry listed in `src/languages.json`. Use
 `products/kiri.json` as an example. A new profile defaults to the lavender
 palette until you set a palette and mark in `src/presentation.mjs`.
 
+Keep the default maintenance alias for Tauri CLI 2.11. For templates that
+already declare `LangString choowHowToInstall 0 ""` (including 2.12.6), set
+`"legacyMaintenanceAlias": false` in the profile to emit the corrected key only.
+
 The filename, ID, and directory must match a lowercase slug. The display name
 can contain Unicode, up to 24 characters, excluding NSIS control characters.
 Use a GitHub repository URL. Publisher metadata can be empty and is not rendered

@@ -39,7 +39,7 @@ The sidebar is a 656 × 1256 true-color BMP, four times the standard 164 × 314
 asset dimensions. It uses aspect-preserving fit. The renderer anchors the full portrait at the bottom, decorates the surrounding paper and keeps all text native.
 No corner header art is supplied, avoiding low-resolution brand tiles.
 
-Native language tables select fonts. Each translation file defines the 28 Tauri CLI 2.12 messages and retains runtime variables. The compiler derives the legacy 2.11 spelling from the corrected maintenance string. Finish text leaves room
+Native language tables select fonts. Each translation file defines the 28 Tauri CLI 2.12 messages and retains runtime variables. The compiler derives the legacy 2.11 spelling from the corrected maintenance string by default. Mimi uses CLI 2.12.6, whose template already declares the legacy key. Its profile sets `legacyMaintenanceAlias` to `false` to avoid duplicate declarations. Finish text leaves room
 for Tauri's Run and desktop-shortcut checkboxes and the optional link. Compile
 fixtures exercise every registered product in all 19 languages. Real Windows
 DPI/layout acceptance remains a separate check.

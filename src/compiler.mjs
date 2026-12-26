@@ -121,13 +121,14 @@ export function compileProduct(id) {
     const source = readFileSync(join(root, 'locales', `${name}.nsh`), 'utf8');
     // Tauri prepends its own BOM when copying customLanguageFiles. A source
     // BOM would survive as an invalid command after NSIS consumes the first.
-    // Tauri CLI 2.11 uses the old misspelling. Derive its alias so the
-    // same payload also covers the corrected 2.12 maintenance page.
+    // Tauri CLI 2.11 reads a misspelled key. CLI 2.12.6 already declares
+    // that fallback, so modern profiles opt out to avoid duplicate strings.
     const text = source.replace(/^\ufeff+/, '').replaceAll('@APP@', product.name);
     const choose = text.match(/^LangString chooseHowToInstall .+$/m)?.[0];
     if (!choose) throw new Error(`Missing maintenance translation in ${name}`);
-    files[`${name}.nsh`] = Buffer.from(text.trimEnd() + '\n' +
-      choose.replace('chooseHowToInstall', 'choowHowToInstall') + '\n');
+    const alias = product.legacyMaintenanceAlias === false ? '' :
+      choose.replace('chooseHowToInstall', 'choowHowToInstall') + '\n';
+    files[`${name}.nsh`] = Buffer.from(text.trimEnd() + '\n' + alias);
   }
   files['preview.nsi'] = previewFixture(product);
   const pack = { format: 'yuxino-installer-v2', version, product: id, files: {} };

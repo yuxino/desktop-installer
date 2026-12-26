@@ -34,6 +34,7 @@ public static class InstallerUI {
   [DllImport("user32.dll")] private static extern bool PostMessage(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
   [DllImport("user32.dll")] private static extern bool PrintWindow(IntPtr window, IntPtr dc, uint flags);
   [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr window);
+  [DllImport("kernel32.dll")] public static extern ushort GetUserDefaultUILanguage();
   [DllImport("user32.dll")] private static extern bool SetProcessDpiAwarenessContext(IntPtr context);
   [DllImport("user32.dll")] private static extern bool RedrawWindow(IntPtr window, IntPtr rect, IntPtr region, uint flags);
   [DllImport("kernel32.dll", CharSet=CharSet.Unicode)] public static extern int GetPrivateProfileInt(string section, string key, int fallback, string path);
@@ -112,6 +113,21 @@ function Wait-Text([IntPtr]$Window, [string]$Text) {
   } while ([DateTime]::UtcNow -lt $until)
   throw "Expected native text not found: $Text; visible: $($controls.Text -join ' | ')"
 }
+function Test-PaintedLabel($Bitmap, $Control) {
+  # GetWindowText can succeed before Windows has painted the glyphs.
+  # Sample the label itself, away from the illustration and the border.
+  $pixels = 0
+  for ($y = $Control.Y; $y -lt $Control.Y + $Control.Height; $y += 2) {
+    for ($x = $Control.X; $x -lt $Control.X + $Control.Width; $x += 2) {
+      $color = $Bitmap.GetPixel($x, $y)
+      if ($color.R -lt 200 -and $color.G -lt 200 -and $color.B -lt 200) {
+        $pixels++
+        if ($pixels -ge 8) { return $true }
+      }
+    }
+  }
+  return $false
+}
 function Save-Page([IntPtr]$Window, [string]$Name, [string]$BitmapReport = '') {
   Start-Sleep -Milliseconds 150
   $controls = [InstallerUI]::Controls($Window)
@@ -124,12 +140,24 @@ function Save-Page([IntPtr]$Window, [string]$Name, [string]$BitmapReport = '') {
   # private Windows assemblies which must not become C# compilation dependencies.
   $bitmap = [System.Drawing.Bitmap]::new($width, $height)
   try {
-    $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
-    try {
-      $graphics.Clear([System.Drawing.Color]::Magenta)
-      $dc = $graphics.GetHdc()
-      try { [InstallerUI]::Render($Window, $dc) } finally { $graphics.ReleaseHdc($dc) }
-    } finally { $graphics.Dispose() }
+    $labels = @()
+    if ($Name -match '-(welcome|finish)$') {
+      $labels = @($controls | Where-Object { $_.Id -in 1201,1202 -and $_.Class -eq 'Static' -and $_.Text })
+      if ($labels.Count -ne 2) { throw 'Title or body label missing' }
+    }
+    for ($attempt = 1; $attempt -le 4; $attempt++) {
+      $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+      try {
+        $graphics.Clear([System.Drawing.Color]::Magenta)
+        $dc = $graphics.GetHdc()
+        try { [InstallerUI]::Render($Window, $dc) } finally { $graphics.ReleaseHdc($dc) }
+      } finally { $graphics.Dispose() }
+      $blank = @($labels | Where-Object { !(Test-PaintedLabel $bitmap $_) })
+      if ($blank.Count -eq 0) { break }
+      if ($attempt -eq 4) { throw "Unpainted native text: $($blank.Text -join ' | ')" }
+      Write-Host "$Name waiting for native text paint (attempt $attempt)"
+      Start-Sleep -Milliseconds 250
+    }
     $colors = [System.Collections.Generic.HashSet[int]]::new()
     for ($y = 5; $y -lt $height; $y += 5) {
       for ($x = 5; $x -lt $width; $x += 5) { $null = $colors.Add($bitmap.GetPixel($x, $y).ToArgb()) }
@@ -177,11 +205,16 @@ foreach ($profile in Get-ChildItem (Join-Path $PSScriptRoot '../products') -Filt
     $window = [IntPtr]::Zero
     try {
       $exe = Join-Path $Dist "$($product.id)/preview.exe"
-      $process = Start-Process -FilePath $exe -ArgumentList @("/LANGID=$langId", '/UIREPORT') -PassThru
+      # Exercise normal language detection for the runner's own UI language.
+      $automatic = $langId -eq [InstallerUI]::GetUserDefaultUILanguage()
+      $options = @('/UIREPORT')
+      if (!$automatic) { $options += "/LANGID=$langId" }
+      $process = Start-Process -FilePath $exe -ArgumentList $options -PassThru
       $bitmapReport = Join-Path (Split-Path $exe) "preview-$($process.Id).ini"
       $window = Wait-Window $process
       $welcome = $messages[$locale].welcomeTitle.Replace('{app}', $product.name)
       Wait-Text $window $welcome
+      Wait-Text $window $product.description.$locale
       $null = Save-Page $window "$name-welcome" $bitmapReport
       [InstallerUI]::Navigate($window, 1)
       # The Directory page owns a native path edit; it must be reachable and Back must work.
@@ -218,6 +251,7 @@ foreach ($profile in Get-ChildItem (Join-Path $PSScriptRoot '../products') -Filt
       [InstallerUI]::Navigate($window, 1)
       $finish = $messages[$locale].finishTitle.Replace('{app}', $product.name)
       Wait-Text $window $finish
+      Wait-Text $window $product.tip.$locale
       $controls = Save-Page $window "$name-finish" $bitmapReport
       $runText = $messages[$locale].runText.Replace('{app}', $product.name)
       $starText = $messages[$locale].starLink.Replace('{app}', $product.name)
@@ -242,7 +276,7 @@ foreach ($profile in Get-ChildItem (Join-Path $PSScriptRoot '../products') -Filt
       if (!$process.WaitForExit(10000)) { throw 'Finish did not close the preview' }
       if ($process.ExitCode -ne 0) { throw "Preview exit code $($process.ExitCode)" }
       Move-Item -LiteralPath $bitmapReport -Destination (Join-Path $Output "$name.bitmap.ini") -Force
-      $results.Add(@{ product=$product.id; locale=$locale; dpi=$dpi; status='passed'; pages=@('welcome','directory','progress','finish'); interactions=@('next','back','finish','toggle-run','toggle-shortcut'); executableSha256=(Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant() })
+      $results.Add(@{ product=$product.id; locale=$locale; automaticLanguage=$automatic; dpi=$dpi; status='passed'; pages=@('welcome','directory','progress','finish'); interactions=@('next','back','finish','toggle-run','toggle-shortcut'); executableSha256=(Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant() })
       Write-Host "$name native pages and interactions passed (DPI $dpi)"
     } catch {
       if ($window -ne [IntPtr]::Zero) {
