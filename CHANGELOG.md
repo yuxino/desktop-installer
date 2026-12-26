@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.3.0 — Unreleased
+## 2.3.0
 
 - Anchor the four original portraits at the bottom of a tinted sidebar. Add a product-specific mark and shorten welcome and first-run copy.
 - Keep the native path editor, disk space indicators, shortcut and launch options. Mirror layout for Arabic.

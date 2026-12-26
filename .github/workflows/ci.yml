@@ -14,9 +14,15 @@ jobs:
   verify:
     runs-on: windows-2025
     timeout-minutes: 15
+    outputs:
+      version: ${{ steps.archives.outputs.version }}
+      new_notes: ${{ steps.archives.outputs.new_notes }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: 22
       - run: npm test
@@ -38,10 +44,91 @@ jobs:
         run: ./scripts/windows-ui.ps1
       - name: Build native screenshot gallery
         run: node scripts/native-gallery.mjs
-      - uses: actions/upload-artifact@v7
+      - id: archives
+        name: Check release archives when bilingual notes exist
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(node -p 'require("./package.json").version')"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          notes="docs/releases/v$version.md"
+          if [[ -f "$notes" ]]; then
+            python scripts/release-archives.py
+            echo "version=$version" >> "$GITHUB_OUTPUT"
+            if git diff --name-only --diff-filter=A HEAD^ HEAD -- "$notes" | grep -Fxq "$notes"; then
+              echo 'new_notes=true' >> "$GITHUB_OUTPUT"
+            fi
+          fi
+      - name: Stage verified release files
+        if: steps.archives.outputs.version != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: verified-installer-release
+          path: release-assets/
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: installer-previews-and-bundles
           path: dist/
           if-no-files-found: error
           retention-days: 14
+
+  publish:
+    name: Publish a reviewed installer release
+    needs: verify
+    if: >-
+      github.repository == 'yuxino/desktop-installer' &&
+      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      needs.verify.outputs.new_notes == 'true' &&
+      startsWith(github.event.head_commit.message, format('release: desktop-installer v{0} (#', needs.verify.outputs.version))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: verified-installer-release
+          path: release-assets
+      - name: Verify the three archives before tagging
+        working-directory: release-assets
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          printf '%s\n' "desktop-installer-v$VERSION-bundles.zip" "desktop-installer-v$VERSION-previews.zip" windows-installer-screenshots.zip > expected
+          diff -u expected <(awk '{print $2}' SHA256SUMS.txt)
+          sha256sum --strict -c SHA256SUMS.txt
+          grep -Fxq '## English' notes.md
+          grep -Fxq '## 中文' notes.md
+      - name: Create a new tag and verify the draft before publication
+        working-directory: release-assets
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          tag="v$VERSION"
+          test "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          latest="$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)"
+          [[ "$latest" != "$tag" && "$(printf '%s\n' "$latest" "$tag" | sort -V | tail -1)" == "$tag" ]]
+          # Create only. An existing or protected tag fails without changing it.
+          gh api --method POST "repos/$GH_REPO/git/refs" -f "ref=refs/tags/$tag" -f "sha=$GITHUB_SHA" --silent
+          mapfile -t archives < expected
+          gh release create "$tag" --draft --verify-tag --notes-file notes.md \
+            --title "Desktop Installer $VERSION" "${archives[@]}" SHA256SUMS.txt
+          gh release view "$tag" --json assets,isDraft > draft.json
+          test "$(jq -r .isDraft draft.json)" = true
+          test "$(jq '.assets | length' draft.json)" = 4
+          for file in "${archives[@]}" SHA256SUMS.txt; do
+            remote="$(jq -r --arg file "$file" '.assets[] | select(.name == $file) | .digest' draft.json)"
+            test "$remote" = "sha256:$(sha256sum "$file" | cut -d' ' -f1)"
+          done
+          test "$(gh api "repos/$GH_REPO/git/ref/tags/$tag" --jq .object.sha)" = "$GITHUB_SHA"
+          test "$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)" = "$latest"
+          gh release edit "$tag" --verify-tag --draft=false --latest
+          test "$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)" = "$tag"
