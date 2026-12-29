@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
+import mutableFs from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { Worker } from 'node:worker_threads';
@@ -81,6 +83,32 @@ test('failed replacement leaves no staging files', t => {
   fs.mkdirSync(file);
   assert.throws(() => build());
   assert.deepEqual(fs.readdirSync(out).sort(), fileNames);
+});
+
+test('a denied rename succeeds only if another worker installed the same file', t => {
+  const { file, out, build } = setup(t);
+  const expected = fs.readFileSync(file);
+  const original = mutableFs.renameSync;
+  let identical = true;
+  try {
+    mutableFs.renameSync = (from, to) => {
+      if (to !== file) return original(from, to);
+      // Windows may deny a rename while another worker has the destination open.
+      fs.writeFileSync(to, identical ? expected : Buffer.alloc(expected.length));
+      throw Object.assign(new Error('destination busy'), { code: 'EPERM' });
+    };
+    syncBuiltinESMExports();
+    fs.unlinkSync(file);
+    build();
+    build(true);
+    identical = false;
+    fs.unlinkSync(file);
+    assert.throws(() => build(), { code: 'EPERM' });
+    assert.deepEqual(fs.readdirSync(out).sort(), fileNames);
+  } finally {
+    mutableFs.renameSync = original;
+    syncBuiltinESMExports();
+  }
 });
 
 test('same-process workers can materialize one bundle concurrently', async t => {

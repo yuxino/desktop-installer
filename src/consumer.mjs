@@ -100,11 +100,20 @@ export function buildTheme(outputDirectory = join(themeDirectory, 'generated'), 
     } else if (!unchanged(destination, data, mode)) {
       // Worker threads share a PID. Never share their staging files.
       const temporary = `${destination}.${randomUUID()}.tmp`;
+      let staged = false;
       try {
         writeFileSync(temporary, data, { flag: 'wx' });
+        staged = true;
         renameSync(temporary, destination);
       } catch (error) {
-        if (error.code !== 'EEXIST') {
+        // Windows can deny replacement while the winning worker has the
+        // destination open. Only accept a verified, identical final file.
+        if (staged && ['EPERM', 'EACCES', 'EBUSY', 'EEXIST'].includes(error.code) &&
+            unchanged(destination, data, mode)) {
+          unlinkSync(temporary);
+          continue;
+        }
+        if (staged || error.code !== 'EEXIST') {
           try { unlinkSync(temporary); } catch { /* Preserve the original error. */ }
         }
         throw error;
